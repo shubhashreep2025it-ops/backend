@@ -1,20 +1,20 @@
 const express=require('express')
-const morgan=require('morgan')
+const morgan=require('morgan')//used to give the log details and the request made..
 const connection=require('./config/db')
-require('dotenv').config()
-const jwt=require('jsonwebtoken')
+require('dotenv').config()//used to access the .env file
+const jwt=require('jsonwebtoken')//used to generate the web token(Session Id)
 const product=require('./models/productmodels')
 const limiter=require('./middlewares/ratelimit')
-const bcrypt=require('bcrypt')
+const bcrypt=require('bcrypt')//hashing algorithm
 const Users=require('./models/usermodel')
 const sendemail=require('./utils/gmail')
-let cors=require('cors')
+let cors=require('cors')//Cross origin resource sharing request made by frontend to the backend
 const app=express();
 const port=process.env.PORT ||3000
 
 app.use(express.json())
 app.use(morgan('combined'))
-app.use(cors())
+app.use(cors())//cross origin resource sharing
 app.use(limiter)
 
 app.get('/health',(req,res)=>{
@@ -41,7 +41,7 @@ try {
 
 app.get('/products',async (req,res)=>{
 try {
-  let productslimit = req.query.maxlimit
+  let productslimit = req.query.maxlimit//query parameter
         let fetchproducts = await product.find().limit(productslimit);
         res.status(200).json(fetchproducts)
 } catch (error) {
@@ -63,16 +63,19 @@ app.patch('/product/:id',async (req,res)=>{
 try {
   let productid=req.params.id
    await product.findByIdAndUpdate(productid,req.body)
-   res.json({msg:"Product is up"})
+   res.json({msg:"Product is updated"})
   } catch (error) {
     res.json({msg:error.message})
 }
 })
 //user==routes
+
+
+//====Authentication=========
 app.post('/register',async(req,res)=>
 {
   const {username,password,email,role}=req.body
-  //verify whethe they have provided all the details
+  //verify whether they have provided all the details
   if(!(username&&password&&email&&role))
   {
   return res.json({msg:"Missing fields"})
@@ -83,7 +86,7 @@ if(userfound)
 {
   return res.json({msg:"User already exist"})
 }
-let hashpassword=await bcrypt.hash(password,10)
+let hashpassword=await bcrypt.hash(password,10)//this 10 represents cost factor(salt rounds:throws 10 random character at the random places)
 await Users.create({username,password:hashpassword,email,role})
 res.json({msg:"registeration successful"})
 sendemail(email,username);
@@ -97,22 +100,31 @@ app.post('/login',async(req,res)=>{
     return res.json({msg:"Missing fields"})
   }
   //c2-check the email is correct or not
+  //while sending the resposnse dont reveal which one is correct which will reduce the work for the hacker then they can decode it easily
+  //so always return either password or email is wrong dont mention whih placi is wrong
+  //hashing is better than encryption why because if you encrypt it can be easily decrypyt(the process is reversible)
+  //so we are going for hashing algorithm (bycrpt) which will be slow algorithm so it can be easily decode
+  //Salting:Throwing random character at the random places
  let userfound= await Users.findOne({email})
  if(!userfound)
  {
-  return res.json({msg:"emai or User does not exist"})
+  return res.json({msg:"email or User does not exist"})
  }
  //c3=whether the password is correct or not
+ //it hashes the password and compares it with he already hashed password which is stored in the db
  let ispassword=await bcrypt.compare(password,userfound.password)
  if(!ispassword)
  {
   return res.json({msg:"email or password is wrong"})
  }
  //generate a token 
+ //it requires payload,Secret key,Expires date
  let token=await jwt.sign({useremail:email,aud:'sece backend'},process.env.JWTSECRET,{expiresIn:'10d'})
  res.json({msg:"Login successful",token})
 })
 
+
+//==================================================================
 app.listen(port,()=>{
   console.log(`server is running on ${port}`)
 connection();
