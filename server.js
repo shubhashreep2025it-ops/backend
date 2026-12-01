@@ -1,12 +1,21 @@
 const express=require('express')
 const morgan=require('morgan')
 const connection=require('./config/db')
+require('dotenv').config()
+const jwt=require('jsonwebtoken')
 const product=require('./models/productmodels')
+const limiter=require('./middlewares/ratelimit')
+const bcrypt=require('bcrypt')
+const Users=require('./models/usermodel')
+const sendemail=require('./utils/gmail')
+let cors=require('cors')
 const app=express();
-const port=3000
+const port=process.env.PORT ||3000
 
 app.use(express.json())
 app.use(morgan('combined'))
+app.use(cors())
+app.use(limiter)
 
 app.get('/health',(req,res)=>{
 res.json({msg:"server is active 🟢"})
@@ -32,15 +41,77 @@ try {
 
 app.get('/products',async (req,res)=>{
 try {
-  let fetchedproducts=await product.find();
-  res.status(200).json(fetchedproducts)
+  let productslimit = req.query.maxlimit
+        let fetchproducts = await product.find().limit(productslimit);
+        res.status(200).json(fetchproducts)
 } catch (error) {
     res.json({msg:error.message})
 }
 })
 
+app.delete('/product/:id',async (req,res)=>{
+try {
+let proid=req.params.id
+await product.findByIdAndDelete(proid)
+ res.json({msg:"Product is deleted"})
+} catch (error) {
+    res.json({msg:error.message})
+}
+})
 
+app.patch('/product/:id',async (req,res)=>{
+try {
+  let productid=req.params.id
+   await product.findByIdAndUpdate(productid,req.body)
+   res.json({msg:"Product is up"})
+  } catch (error) {
+    res.json({msg:error.message})
+}
+})
+//user==routes
+app.post('/register',async(req,res)=>
+{
+  const {username,password,email,role}=req.body
+  //verify whethe they have provided all the details
+  if(!(username&&password&&email&&role))
+  {
+  return res.json({msg:"Missing fields"})
+  }
+  //check whether the already exist or not
+let userfound=await Users.findOne({username})
+if(userfound)
+{
+  return res.json({msg:"User already exist"})
+}
+let hashpassword=await bcrypt.hash(password,10)
+await Users.create({username,password:hashpassword,email,role})
+res.json({msg:"registeration successful"})
+sendemail(email,username);
 
+})
+app.post('/login',async(req,res)=>{
+  const{email,password}=req.body
+  //c1
+  if(!email || !password)
+  {
+    return res.json({msg:"Missing fields"})
+  }
+  //c2-check the email is correct or not
+ let userfound= await Users.findOne({email})
+ if(!userfound)
+ {
+  return res.json({msg:"emai or User does not exist"})
+ }
+ //c3=whether the password is correct or not
+ let ispassword=await bcrypt.compare(password,userfound.password)
+ if(!ispassword)
+ {
+  return res.json({msg:"email or password is wrong"})
+ }
+ //generate a token 
+ let token=await jwt.sign({useremail:email,aud:'sece backend'},process.env.JWTSECRET,{expiresIn:'10d'})
+ res.json({msg:"Login successful",token})
+})
 
 app.listen(port,()=>{
   console.log(`server is running on ${port}`)
