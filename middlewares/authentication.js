@@ -16,3 +16,6 @@ res.status(401).json({msg:"authentication failed"})
 }
  }
  module.exports=auth;
+
+
+ 

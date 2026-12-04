@@ -29,7 +29,7 @@ try {
 let fetchproduct = async(req,res)=>{
     try{
        let productid = req.query.pid
-       let productone = await product.findOne()
+       let productone = await product.findOne({_id:productid})
        res.status(200).json(productone)
     } catch(error){
         res.json({msg:error.message})
