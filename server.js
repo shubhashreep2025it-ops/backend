@@ -23,7 +23,7 @@ app.use(limiter)
 app.use(helmet())
 app.use('/',productrouter)
 app.use('/api',userrouter)
-app.use(globalerrorse)
+app.use(globalerrors)
 app.get('/health',(req,res)=>{
 res.json({msg:"server is active 🟢"})
 })
